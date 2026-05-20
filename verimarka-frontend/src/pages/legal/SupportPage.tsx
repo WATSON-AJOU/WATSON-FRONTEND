@@ -64,7 +64,11 @@ export default function SupportPage() {
   });
 
   return (
-    <LegalPageLayout title="Verimarka 고객센터" updatedAt="2026년 5월">
+    <LegalPageLayout
+      title="Verimarka 고객센터"
+      updatedAt="2026년 5월"
+      summary="문의 접수 채널, 저작물 등록 및 검증 가이드, 자주 묻는 질문을 안내합니다."
+    >
       <section>
         <h2>서비스 이용 중 문제가 발생했나요?</h2>
         <p>문의, 권리 침해 신고, 개인정보 요청, 환불 문의는 카카오톡 상담채널 또는 이메일로 접수할 수 있습니다.</p>

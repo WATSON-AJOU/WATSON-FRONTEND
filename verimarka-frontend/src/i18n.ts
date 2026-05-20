@@ -34,8 +34,8 @@ const resources = {
         email: "문의 메일",
         hours: "운영 시간: 평일 10:00-18:00",
         responseTime: "답변 예상 시간: 영업일 기준 1-2일",
-        businessInfo: "사업자등록번호: 123-45-67890 | 통신판매업신고번호: 제2026-서울성동-0001 | 전화문의: 1544-5678",
-        address: "주소: 서울특별시 성동구 예시로 100, VeriMarka 그린팩토리, 12345",
+        businessInfo: "사업자등록번호: - | 통신판매업신고번호: - | 전화문의: -",
+        address: "주소: 경기도 수원시, 아주대학교",
         copyright: "© VeriMarka Corp. All Rights Reserved.",
       },
       home: {

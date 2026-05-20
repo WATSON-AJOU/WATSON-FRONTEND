@@ -11,6 +11,7 @@ interface SystemCard {
 interface HomePageProps {
   systemCards: SystemCard[];
   activities: ActivityItem[];
+  activitiesLoading?: boolean;
   onMoveTab: (tab: "add" | "verify") => void;
   onCastReviewVote: (item: HistoryItem, choice: "yes" | "no") => Promise<void>;
   reviewVoteSubmitting?: boolean;
@@ -38,6 +39,7 @@ function parseReviewMeta(extra?: string) {
 export default function HomePage({
   systemCards,
   activities,
+  activitiesLoading = false,
   onMoveTab,
   onCastReviewVote,
   reviewVoteSubmitting = false,
@@ -104,7 +106,21 @@ export default function HomePage({
             <p>{t("home.activityBody")}</p>
           </div>
           <div className="home-activity-grid">
-            {activities.length === 0 ? (
+            {activitiesLoading ? (
+              Array.from({ length: 3 }).map((_, index) => (
+                <article
+                  key={`activity-skeleton-${index}`}
+                  className="glass-activity-card activity-skeleton-card"
+                  aria-hidden="true"
+                >
+                  <span className="skeleton-line skeleton-line--badge" />
+                  <span className="thumb skeleton-block" />
+                  <span className="skeleton-line skeleton-line--title" />
+                  <span className="skeleton-line" />
+                  <span className="skeleton-line skeleton-line--short" />
+                </article>
+              ))
+            ) : activities.length === 0 ? (
               <article className="glass-activity-card">
                 <h3>{t("home.noActivityTitle")}</h3>
                 <p>{t("home.noActivityBody")}</p>

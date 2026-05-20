@@ -1,8 +1,8 @@
 import type { TabName } from "../../types/app";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useLocation, useNavigate } from "react-router-dom";
-import { withLocalePath, type SupportedLocale } from "../../lib/locales";
+import { useLocation } from "react-router-dom";
+import { LANGUAGE_STORAGE_KEY, withLocalePath, type SupportedLocale } from "../../lib/locales";
 
 interface HeaderTab {
   key: TabName;
@@ -38,7 +38,6 @@ export default function Header({
 }: HeaderProps) {
   const { t, i18n } = useTranslation();
   const location = useLocation();
-  const navigate = useNavigate();
   const [languageMenuOpen, setLanguageMenuOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const languages = useMemo(
@@ -53,17 +52,12 @@ export default function Header({
   const currentLanguageLabel = languages.find((language) => language.code === i18n.language)?.label || t("language.ko");
 
   function changeLanguage(language: SupportedLocale) {
-    void i18n.changeLanguage(language);
-    navigate(
-      {
-        pathname: withLocalePath(location.pathname, language),
-        search: location.search,
-        hash: location.hash,
-      },
-      { replace: true },
-    );
     setLanguageMenuOpen(false);
     setMobileMenuOpen(false);
+    if (language === i18n.language) return;
+
+    window.localStorage.setItem(LANGUAGE_STORAGE_KEY, language);
+    window.location.assign(`${withLocalePath(location.pathname, language)}${location.search}${location.hash}`);
   }
 
   useEffect(() => {
@@ -113,6 +107,13 @@ export default function Header({
           <div className="auth-slot">
             {showAuthActions ? (
               <>
+                {loading ? (
+                  <div className="auth-skeleton" aria-label="계정 정보를 확인하는 중">
+                    <span className="skeleton-line skeleton-line--short" />
+                    <span className="skeleton-circle" />
+                  </div>
+                ) : null}
+
                 {!loading && !isLoggedIn ? (
                   <div className="guest-actions">
                     <button className="auth-text-btn" type="button" onClick={() => {

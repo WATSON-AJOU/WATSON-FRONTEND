@@ -23,7 +23,11 @@ export default function TermsPage() {
   });
 
   return (
-    <LegalPageLayout title="Verimarka 이용약관" updatedAt="2026년 5월">
+    <LegalPageLayout
+      title="Verimarka 이용약관"
+      updatedAt="2026년 5월"
+      summary="VeriMarka 서비스 이용 조건, 콘텐츠 등록 및 검증, 계정 이용과 운영 정책의 기본 기준을 안내합니다."
+    >
       <section>
         <h2>제1조 목적</h2>
         <p>

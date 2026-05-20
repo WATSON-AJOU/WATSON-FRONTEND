@@ -6,6 +6,7 @@ import type { HistoryAllowResumePayload, HistoryItem } from "../../types/app";
 
 interface HistoryPageProps {
   items: HistoryItem[];
+  loading?: boolean;
   historyFilter: "all" | "allow" | "block" | "review" | "verify";
   onFilterChange: (filter: "all" | "allow" | "block" | "review" | "verify") => void;
   onOpenToast: (message: string, duration?: number) => void;
@@ -37,6 +38,7 @@ function getWorkFormat(item: HistoryItem): Exclude<WorkFormatFilter, "all"> | "u
 
 export default function HistoryPage({
   items,
+  loading = false,
   historyFilter,
   onFilterChange,
   onOpenToast,
@@ -874,10 +876,29 @@ export default function HistoryPage({
         </div>
 
         <div className="history-list">
-          {visibleItems.length === 0 ? (
+          {loading ? (
+            Array.from({ length: 4 }).map((_, index) => (
+              <article
+                key={`history-skeleton-${index}`}
+                className="history-log-item history-skeleton-item"
+                aria-hidden="true"
+              >
+                <div className="history-log-main">
+                  <div className="history-log-left">
+                    <span className="history-log-thumb skeleton-block" />
+                    <div className="history-skeleton-copy">
+                      <span className="skeleton-line skeleton-line--title" />
+                      <span className="skeleton-line" />
+                    </div>
+                  </div>
+                  <span className="skeleton-line skeleton-line--time" />
+                </div>
+              </article>
+            ))
+          ) : visibleItems.length === 0 ? (
             <div className="history-empty-state">선택한 조건에 해당하는 분석 기록이 없습니다.</div>
           ) : null}
-          {visibleItems.map((item) => (
+          {!loading ? visibleItems.map((item) => (
             <article
               key={item.id}
               className={`history-log-item ${expandedId === item.id ? "is-expanded" : ""}`}
@@ -1088,7 +1109,7 @@ export default function HistoryPage({
                 </div>
               ) : null}
             </article>
-          ))}
+          )) : null}
         </div>
       </div>
     </section>

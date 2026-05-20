@@ -18,6 +18,7 @@ interface MyPageProps {
   walletLookupStatus: "not_connected" | "ok" | "failed";
   walletLookupError?: string | null;
   walletSummaryLoading: boolean;
+  sessionLoading?: boolean;
   walletConnecting: boolean;
   walletDisconnecting: boolean;
   onOpenProfileEdit: () => void;
@@ -46,6 +47,7 @@ export default function MyPage({
   walletLookupStatus,
   walletLookupError,
   walletSummaryLoading,
+  sessionLoading = false,
   walletConnecting,
   walletDisconnecting,
   onOpenProfileEdit,
@@ -68,11 +70,23 @@ export default function MyPage({
 
       <div className="mypage-layout">
         <aside className="mypage-profile-card">
-          <div className="mypage-avatar">{avatarInitial}</div>
-          <h3>{displayName}</h3>
-          <p>{profileEmail}</p>
-          <p>{profilePhone}</p>
-          <p>최근 접속 {lastLoginLabel}</p>
+          {sessionLoading ? (
+            <div className="mypage-profile-skeleton" aria-hidden="true">
+              <span className="mypage-avatar skeleton-block" />
+              <span className="skeleton-line skeleton-line--title" />
+              <span className="skeleton-line" />
+              <span className="skeleton-line skeleton-line--short" />
+              <span className="skeleton-line" />
+            </div>
+          ) : (
+            <>
+              <div className="mypage-avatar">{avatarInitial}</div>
+              <h3>{displayName}</h3>
+              <p>{profileEmail}</p>
+              <p>{profilePhone}</p>
+              <p>최근 접속 {lastLoginLabel}</p>
+            </>
+          )}
           <button className="btn btn-secondary mypage-edit-btn" type="button" onClick={onOpenProfileEdit}>
             프로필 수정
           </button>
@@ -142,6 +156,12 @@ export default function MyPage({
                 <strong><em>{voteMinimum}</em> NFT</strong>
               </div>
             </div>
+            {walletSummaryLoading ? (
+              <div className="token-summary-skeleton" aria-hidden="true">
+                <span className="skeleton-line skeleton-line--title" />
+                <span className="skeleton-line" />
+              </div>
+            ) : null}
             <div className="token-status-note token-status-note--panel">
               {!walletAddress
                 ? "지갑을 연결해야 보유 NFT 수량을 조회할 수 있습니다."

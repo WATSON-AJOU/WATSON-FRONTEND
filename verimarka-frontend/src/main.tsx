@@ -7,6 +7,7 @@ import "./App.css";
 import { appLogger } from "./lib/logger";
 import { initSentry } from "./lib/sentry";
 import AppErrorBoundary from "./components/common/AppErrorBoundary";
+import AppShellSkeleton from "./components/common/AppShellSkeleton";
 import AppleCallback from "./pages/auth/AppleCallback";
 import GoogleCallback from "./pages/auth/GoogleCallback";
 import KakaoCallback from "./pages/auth/KakaoCallback";
@@ -40,7 +41,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <BrowserRouter>
       <AppErrorBoundary>
-        <Suspense fallback={null}>
+        <Suspense fallback={<AppShellSkeleton />}>
           <Routes>
             <Route path="/auth/apple/callback" element={<AppleCallback />} />
             <Route path="/auth/google/callback" element={<GoogleCallback />} />
@@ -53,6 +54,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
             <Route path="/terms" element={<LegacyRouteRedirect />} />
             <Route path="/privacy" element={<LegacyRouteRedirect />} />
             <Route path="/support" element={<LegacyRouteRedirect />} />
+            <Route path="/legal" element={<LegacyRouteRedirect />} />
             <Route path="/:locale" element={<LocalizedApp><LocalizedAppShell /></LocalizedApp>} />
             <Route path="/:locale/register" element={<LocalizedApp><LocalizedAppShell /></LocalizedApp>} />
             <Route path="/:locale/verify" element={<LocalizedApp><LocalizedAppShell /></LocalizedApp>} />
@@ -61,6 +63,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
             <Route path="/:locale/terms" element={<LocaleRoute><TermsPage /></LocaleRoute>} />
             <Route path="/:locale/privacy" element={<LocaleRoute><PrivacyPage /></LocaleRoute>} />
             <Route path="/:locale/support" element={<LocaleRoute><SupportPage /></LocaleRoute>} />
+            <Route path="/:locale/legal" element={<LocaleRoute><TermsPage /></LocaleRoute>} />
             <Route path="/403" element={<ErrorPage statusCode={403} />} />
             <Route path="/404" element={<ErrorPage statusCode={404} />} />
             <Route path="/500" element={<ErrorPage statusCode={500} showReload />} />

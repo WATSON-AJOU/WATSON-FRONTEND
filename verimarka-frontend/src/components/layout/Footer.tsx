@@ -1,15 +1,14 @@
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useLocation } from "react-router-dom";
 import kakaoLogo from "../../assets/kakaologo.svg";
-import { getLocaleFromPathname, withLocalePath, type SupportedLocale } from "../../lib/locales";
+import { getLocaleFromPathname, LANGUAGE_STORAGE_KEY, withLocalePath, type SupportedLocale } from "../../lib/locales";
 
 const KAKAO_CHANNEL_URL = "http://pf.kakao.com/_xhtpsX";
 
 export default function Footer() {
   const { t, i18n } = useTranslation();
   const location = useLocation();
-  const navigate = useNavigate();
   const [languageMenuOpen, setLanguageMenuOpen] = useState(false);
   const currentLocale = getLocaleFromPathname(location.pathname) || "ko";
   const languages = useMemo(
@@ -23,16 +22,11 @@ export default function Footer() {
   );
 
   function changeLanguage(language: SupportedLocale) {
-    void i18n.changeLanguage(language);
-    navigate(
-      {
-        pathname: withLocalePath(location.pathname, language),
-        search: location.search,
-        hash: location.hash,
-      },
-      { replace: true },
-    );
     setLanguageMenuOpen(false);
+    if (language === i18n.language) return;
+
+    window.localStorage.setItem(LANGUAGE_STORAGE_KEY, language);
+    window.location.assign(`${withLocalePath(location.pathname, language)}${location.search}${location.hash}`);
   }
 
   function scrollToTop() {

@@ -23,7 +23,11 @@ export default function PrivacyPage() {
   });
 
   return (
-    <LegalPageLayout title="Verimarka 개인정보 처리방침" updatedAt="2026년 5월">
+    <LegalPageLayout
+      title="Verimarka 개인정보 처리방침"
+      updatedAt="2026년 5월"
+      summary="VeriMarka가 개인정보를 처리하는 기준, 보유 기간, 이용자 권리와 안전조치를 안내합니다."
+    >
       <section>
         <h2>1. 개인정보 처리 목적</h2>
         <p>Verimarka는 다음 목적을 위해 필요한 범위에서 개인정보를 처리합니다.</p>
