@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router-dom";
-import { useAccount, useChainId, useConnect, useDisconnect, usePublicClient, useSignMessage, useSwitchChain, useWalletClient } from "wagmi";
+import { useAccount, useChainId, useConnect, useDisconnect, usePublicClient, useSignMessage, useSignTypedData, useSwitchChain, useWalletClient } from "wagmi";
 import type { Connector } from "wagmi";
-import { createWalletClient, custom, type EIP1193Provider, type WalletClient } from "viem";
+import { createWalletClient, custom, type Address, type EIP1193Provider, type WalletClient } from "viem";
 import { useAuth, type MeResponse } from "./useAuth";
 import { resultConfig, systemCards, tabs } from "../lib/mockData";
 import { AUTH_REFRESH_FAILED_EVENT, AUTH_REFRESH_SUCCESS_EVENT, apiRequest, authenticatedFetch, streamAuthenticatedJsonEvents } from "../lib/api";
@@ -35,6 +35,7 @@ import {
 import { getAccessToken } from "../lib/token";
 import {
   isMetaMaskConnectorId,
+  isTrustWalletConnectorId,
   logConnectorProviderSnapshot,
   normalizeWalletConnectorId,
   waitForConnectorProvider,
@@ -62,6 +63,7 @@ import type {
 } from "../types/app";
 
 const REGISTER_DECISIONS = new Set<AnalysisResult>(["verified", "allow", "review", "block", "failed"]);
+const REVIEW_VOTE_SIGNATURE_TIMEOUT_MS = 30 * 1000;
 
 function isRegisterDecision(value: string | null | undefined): value is AnalysisResult {
   return Boolean(value && REGISTER_DECISIONS.has(value as AnalysisResult));
@@ -107,6 +109,23 @@ function hasMintedContent(content: RegisteredContentResponse | null | undefined)
 
 const MAX_JOB_POLL_FAILURES = 3;
 
+function withTimeout<T>(promise: Promise<T>, timeoutMs: number, message: string): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timeoutId = window.setTimeout(() => reject(new Error(message)), timeoutMs);
+
+    promise.then(
+      (value) => {
+        window.clearTimeout(timeoutId);
+        resolve(value);
+      },
+      (error) => {
+        window.clearTimeout(timeoutId);
+        reject(error);
+      },
+    );
+  });
+}
+
 export function useAppController() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -117,6 +136,7 @@ export function useAppController() {
   const { connectAsync, connectors } = useConnect();
   const { disconnectAsync } = useDisconnect();
   const { signMessageAsync } = useSignMessage();
+  const { signTypedDataAsync } = useSignTypedData();
   const { data: walletClient } = useWalletClient();
   const publicClient = usePublicClient();
   const { switchChainAsync } = useSwitchChain();
@@ -267,11 +287,13 @@ export function useAppController() {
   const verifyUserLabel = user?.nickname || user?.display_name || user?.username || "게스트";
   const walletModalConnectors = useMemo(() => {
     const visibleConnectors = connectors.filter(
-      (connector) =>
-        isMetaMaskConnectorId(connector.id) ||
-        connector.id === "rabby" ||
-        connector.id === "trustWallet" ||
-        connector.id === "walletConnect",
+      (connector) => {
+        if (isMetaMaskConnectorId(connector.id)) return true;
+        if (connector.id === "rabby") return true;
+        if (connector.id === "walletConnect") return true;
+        if (isTrustWalletConnectorId(connector.id)) return !walletConnectEnabled;
+        return false;
+      },
     );
 
     return visibleConnectors.filter((connector, index, array) => {
@@ -530,37 +552,39 @@ export function useAppController() {
   }
 
   async function requestReviewVoteSignature(signing: ReviewVoteSigningResponse, choice: "yes" | "no"): Promise<string> {
-    const provider = await getConnectedWalletProvider();
-    if (!provider) {
-      throw new Error("브라우저 지갑 provider를 확인하지 못했습니다. 지갑을 다시 연결한 뒤 투표해주세요.");
-    }
-
+    const signerAddress = signing.voter as Address;
     const typedData = {
-      domain: signing.domain,
-      primaryType: signing.primaryType,
+      account: signerAddress,
+      domain: {
+        name: signing.domain.name,
+        version: signing.domain.version,
+        chainId: BigInt(signing.domain.chainId),
+        verifyingContract: signing.domain.verifyingContract as Address,
+      },
+      primaryType: "Vote" as const,
       types: {
-        EIP712Domain: [
-          { name: "name", type: "string" },
-          { name: "version", type: "string" },
-          { name: "chainId", type: "uint256" },
-          { name: "verifyingContract", type: "address" },
+        Vote: [
+          { name: "tokenId", type: "uint256" },
+          { name: "isOriginal", type: "bool" },
+          { name: "voter", type: "address" },
+          { name: "nonce", type: "uint256" },
+          { name: "deadline", type: "uint256" },
         ],
-        Vote: signing.types.Vote,
       },
       message: {
-        tokenId: signing.token_id,
+        tokenId: BigInt(signing.token_id),
         isOriginal: choice === "yes",
-        voter: signing.voter,
-        nonce: signing.nonce,
-        deadline: signing.deadline,
+        voter: signerAddress,
+        nonce: BigInt(signing.nonce),
+        deadline: BigInt(signing.deadline),
       },
-    };
+    } satisfies Parameters<typeof signTypedDataAsync>[0];
 
-    const providerRequest = provider.request as (args: { method: string; params?: unknown[] }) => Promise<unknown>;
-    const signature = await providerRequest({
-      method: "eth_signTypedData_v4",
-      params: [signing.voter, JSON.stringify(typedData)],
-    });
+    const signature = await withTimeout(
+      signTypedDataAsync(typedData),
+      REVIEW_VOTE_SIGNATURE_TIMEOUT_MS,
+      "지갑 서명 요청이 완료되지 않았습니다. 열린 지갑 창을 닫고 다시 시도하거나 WalletConnect 모바일 연결을 사용해주세요.",
+    );
 
     if (typeof signature !== "string" || !signature.startsWith("0x")) {
       throw new Error("지갑 서명 응답을 확인하지 못했습니다.");
@@ -1626,6 +1650,12 @@ export function useAppController() {
       return;
     }
 
+    if (isTrustWalletConnectorId(connectorId) && walletConnectEnabled) {
+      openToast("Trust Wallet은 WalletConnect QR 연결을 선택한 뒤 모바일 앱에서 승인해주세요.", 5000);
+      setWalletConnectModalOpen(true);
+      return;
+    }
+
     if (!hasAuthSession) {
       setModal("loginChoice");
       openToast("로그인 후 지갑을 연결할 수 있습니다.");
@@ -2229,6 +2259,8 @@ export function useAppController() {
       const normalizedMessage =
         message.includes("Already voted")
           ? "이미 이 투표에 참여했습니다."
+          : message.includes("지갑 서명 요청이 완료되지 않았습니다")
+            ? message
           : message.includes("replacement transaction underpriced")
             ? "이전 투표 트랜잭션이 아직 처리 중입니다. 잠시 후 분석 기록을 새로고침한 뒤 다시 확인해주세요."
             : message.includes("Voting time ended") || message.includes("Signature expired")

@@ -1,5 +1,5 @@
 import type { Connector } from "wagmi";
-import { isMetaMaskConnectorId } from "../../lib/wallet";
+import { isMetaMaskConnectorId, isTrustWalletConnectorId } from "../../lib/wallet";
 
 interface WalletConnectModalProps {
   open: boolean;
@@ -25,8 +25,8 @@ function getConnectorDescription(connector: Connector) {
     return "브라우저 Rabby 지갑 확장 프로그램으로 연결합니다.";
   }
 
-  if (connector.id === "trustWallet") {
-    return "브라우저 Trust Wallet 확장 프로그램으로 연결합니다.";
+  if (isTrustWalletConnectorId(connector.id)) {
+    return "Trust Wallet 확장 연결이 필요한 환경에서만 사용합니다. 모바일 앱은 QR 연결을 권장합니다.";
   }
 
   if (connector.id === "walletConnect") {
@@ -62,12 +62,12 @@ export default function WalletConnectModal({
         <div className="walletConnectGuide">
           <strong>연결 안내</strong>
           <p>
-            데스크톱에서는 확장 지갑 또는 QR 연결을 사용할 수 있습니다. QR 연결을 선택하면 모바일 지갑 앱에서
-            스캔하여 같은 계정으로 이어서 승인할 수 있습니다.
+            데스크톱에서는 확장 지갑 또는 QR 연결을 사용할 수 있습니다. Trust Wallet은 QR 연결을 선택한 뒤
+            모바일 앱에서 스캔하여 같은 계정으로 승인하는 방식을 권장합니다.
           </p>
           <ul>
-            <li>브라우저 지갑: MetaMask, Rabby, Trust Wallet 확장 프로그램으로 바로 연결</li>
-            <li>QR 연결: 모바일 지갑 앱에서 QR을 스캔한 뒤 앱에서 승인</li>
+            <li>브라우저 지갑: MetaMask 또는 Rabby 확장 프로그램으로 바로 연결</li>
+            <li>QR 연결: Trust Wallet 같은 모바일 지갑 앱에서 QR을 스캔한 뒤 앱에서 승인</li>
           </ul>
           <span className={`walletConnectStatus ${walletConnectEnabled ? "is-ready" : "is-disabled"}`}>
             {walletConnectEnabled
@@ -98,7 +98,7 @@ export default function WalletConnectModal({
                       ? "MetaMask"
                       : connector.id === "rabby"
                         ? "Rabby"
-                        : connector.id === "trustWallet"
+                        : isTrustWalletConnectorId(connector.id)
                           ? "Trust Wallet"
                         : connector.name}
                   </strong>
