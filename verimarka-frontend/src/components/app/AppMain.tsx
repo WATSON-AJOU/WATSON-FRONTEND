@@ -32,6 +32,7 @@ export default function AppMain({ controller }: AppMainProps) {
           <HomePage
             systemCards={controller.home.systemCards}
             activities={controller.home.recentActivities}
+            activitiesLoading={controller.home.recentActivitiesLoading}
             onMoveTab={controller.navigation.moveToTab}
             onCastReviewVote={controller.home.castHistoryReviewVote}
             reviewVoteSubmitting={controller.home.historyVoteSubmitting}
@@ -185,6 +186,7 @@ export default function AppMain({ controller }: AppMainProps) {
         {controller.navigation.activeTab === "history" ? (
           <HistoryPage
             items={controller.history.filteredHistory}
+            loading={controller.history.historyLoading}
             historyFilter={controller.history.historyFilter}
             onFilterChange={controller.history.setHistoryFilter}
             onOpenToast={controller.toast.openToast}
@@ -214,6 +216,7 @@ export default function AppMain({ controller }: AppMainProps) {
             walletLookupStatus={controller.mypage.walletSummary.lookup_status}
             walletLookupError={controller.mypage.walletSummary.lookup_error}
             walletSummaryLoading={controller.mypage.walletSummaryLoading}
+            sessionLoading={controller.session.loading}
             walletConnecting={controller.mypage.walletConnecting}
             walletDisconnecting={controller.mypage.walletDisconnecting}
             onOpenProfileEdit={() => controller.mypage.setProfileEditOpen(true)}

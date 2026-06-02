@@ -241,8 +241,7 @@ export default function VerifyPage({
                           </button>
                           <span className="verify-token-tooltip" role="tooltip">
                             Content Hash는 파일 내용의 고유 지문입니다.<br />
-                            Transaction Hash는 Polygon에 기록된 거래 번호입니다.<br />
-                            값이 없으면 검증 응답에 해당 근거가 없는 상태입니다.
+                            Transaction Hash는 Polygon에 기록된 거래 번호입니다.
                           </span>
                         </span>
                       </div>

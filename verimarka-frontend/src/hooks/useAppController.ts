@@ -176,6 +176,7 @@ export function useAppController() {
   const [analysisProgressMessage, setAnalysisProgressMessage] = useState("");
   const [, setAnalysisRequestPending] = useState(false);
   const [analysisJobId, setAnalysisJobId] = useState<string | null>(null);
+  const [analysisPollingFallbackJobId, setAnalysisPollingFallbackJobId] = useState<string | null>(null);
   const [reviewVoteProgress, setReviewVoteProgress] = useState(0);
   const [reviewVoteRequestPending, setReviewVoteRequestPending] = useState(false);
   const [reviewVoteModalOpen, setReviewVoteModalOpen] = useState(false);
@@ -194,6 +195,7 @@ export function useAppController() {
   const [watermarkProgressMessage, setWatermarkProgressMessage] = useState("");
   const [, setWatermarkRequestPending] = useState(false);
   const [watermarkJobId, setWatermarkJobId] = useState<string | null>(null);
+  const [watermarkPollingFallbackJobId, setWatermarkPollingFallbackJobId] = useState<string | null>(null);
   const [registerFlowError, setRegisterFlowError] = useState<{
     message: string;
     retryAction: "analysis" | "watermark" | "review";
@@ -210,13 +212,16 @@ export function useAppController() {
   const [verifyProgressMessage, setVerifyProgressMessage] = useState("");
   const [verifyRunning, setVerifyRunning] = useState(false);
   const [verifyJobId, setVerifyJobId] = useState<string | null>(null);
+  const [verifyPollingFallbackJobId, setVerifyPollingFallbackJobId] = useState<string | null>(null);
   const [verifyResult, setVerifyResult] = useState<VerifyResultResponse | null>(null);
   const [verifyRequestedAt, setVerifyRequestedAt] = useState<number | null>(null);
   const [verifyFlowError, setVerifyFlowError] = useState("");
 
   const [historyFilter, setHistoryFilter] = useState<"all" | "allow" | "block" | "review" | "verify">("all");
   const [historyEntries, setHistoryEntries] = useState<HistoryItem[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
   const [recentActivities, setRecentActivities] = useState<ActivityItem[]>([]);
+  const [recentActivitiesLoading, setRecentActivitiesLoading] = useState(true);
   const [ongoingVoteUploads, setOngoingVoteUploads] = useState<UploadHistoryItem[]>([]);
   const [ongoingVoteVerifyItems, setOngoingVoteVerifyItems] = useState<VerifyHistoryItem[]>([]);
 
@@ -891,6 +896,7 @@ export function useAppController() {
         setAnalysisStage("idle");
         setAnalysisProgress(0);
         setAnalysisJobId(null);
+        setAnalysisPollingFallbackJobId(null);
         setReviewVoteProgress(0);
         setReviewVoteModalOpen(false);
         setReviewVoteDraft(null);
@@ -957,6 +963,7 @@ export function useAppController() {
         setVerifyProgress(0);
         setVerifyRunning(false);
         setVerifyJobId(null);
+        setVerifyPollingFallbackJobId(null);
         setVerifyResult(null);
         setVerifyRequestedAt(null);
         setVerifyFlowError("");
@@ -1060,9 +1067,19 @@ export function useAppController() {
     if (analysisStage !== "running" || !analysisJobId) return;
 
     const controller = new AbortController();
+    let receivedStreamEvent = false;
+    const fallbackTimerId = window.setTimeout(() => {
+      if (!receivedStreamEvent) {
+        setAnalysisPollingFallbackJobId(analysisJobId);
+      }
+    }, 5000);
+
     void streamAuthenticatedJsonEvents<AnalysisJobStatusResponse>(`/analysis/jobs/${analysisJobId}/stream/`, {
       signal: controller.signal,
       onEvent: (response) => {
+        receivedStreamEvent = true;
+        window.clearTimeout(fallbackTimerId);
+        setAnalysisPollingFallbackJobId(null);
         analysisPollFailureCountRef.current = 0;
         setAnalysisProgress((current) => getJobProgress(response, current));
         setAnalysisProgressMessage(response.progress_message || "");
@@ -1076,6 +1093,7 @@ export function useAppController() {
           setAnalysisStage(decision);
           setAnalysisRequestPending(false);
           setAnalysisJobId(null);
+          setAnalysisPollingFallbackJobId(null);
         }
 
         if (response.status === "failure") {
@@ -1083,6 +1101,7 @@ export function useAppController() {
           setAnalysisProgress(0);
           setAnalysisRequestPending(false);
           setAnalysisJobId(null);
+          setAnalysisPollingFallbackJobId(null);
           setRegisterFlowError({
             message: response.error_message || "등록 가능 여부 확인에 실패했습니다. 잠시 후 다시 시도해주세요.",
             retryAction: "analysis",
@@ -1091,14 +1110,18 @@ export function useAppController() {
       },
     }).catch((error) => {
       if (controller.signal.aborted) return;
+      setAnalysisPollingFallbackJobId(analysisJobId);
       appLogger.warn("analysis.job_stream.failed", { jobId: analysisJobId, error });
     });
 
-    return () => controller.abort();
+    return () => {
+      window.clearTimeout(fallbackTimerId);
+      controller.abort();
+    };
   }, [analysisStage, analysisJobId]);
 
   useEffect(() => {
-    if (analysisStage !== "running" || !analysisJobId) return;
+    if (analysisStage !== "running" || !analysisJobId || analysisPollingFallbackJobId !== analysisJobId) return;
 
     let cancelled = false;
 
@@ -1123,6 +1146,7 @@ export function useAppController() {
           setAnalysisStage(decision);
           setAnalysisRequestPending(false);
           setAnalysisJobId(null);
+          setAnalysisPollingFallbackJobId(null);
           return;
         }
 
@@ -1131,6 +1155,7 @@ export function useAppController() {
           setAnalysisProgress(0);
           setAnalysisRequestPending(false);
           setAnalysisJobId(null);
+          setAnalysisPollingFallbackJobId(null);
           setRegisterFlowError({
             message: response.error_message || "등록 가능 여부 확인에 실패했습니다. 잠시 후 다시 시도해주세요.",
             retryAction: "analysis",
@@ -1144,6 +1169,7 @@ export function useAppController() {
           setAnalysisProgress(0);
           setAnalysisRequestPending(false);
           setAnalysisJobId(null);
+          setAnalysisPollingFallbackJobId(null);
           setRegisterFlowError({
             message: error instanceof Error ? error.message : "분석 상태를 불러오지 못했습니다. 네트워크 상태를 확인한 뒤 다시 시도해주세요.",
             retryAction: "analysis",
@@ -1161,15 +1187,25 @@ export function useAppController() {
       cancelled = true;
       window.clearInterval(intervalId);
     };
-  }, [analysisStage, analysisJobId]);
+  }, [analysisStage, analysisJobId, analysisPollingFallbackJobId]);
 
   useEffect(() => {
     if (analysisStage !== "watermarking" || !watermarkJobId) return;
 
     const controller = new AbortController();
+    let receivedStreamEvent = false;
+    const fallbackTimerId = window.setTimeout(() => {
+      if (!receivedStreamEvent) {
+        setWatermarkPollingFallbackJobId(watermarkJobId);
+      }
+    }, 5000);
+
     void streamAuthenticatedJsonEvents<AnalysisJobStatusResponse>(`/analysis/jobs/${watermarkJobId}/stream/`, {
       signal: controller.signal,
       onEvent: (response) => {
+        receivedStreamEvent = true;
+        window.clearTimeout(fallbackTimerId);
+        setWatermarkPollingFallbackJobId(null);
         watermarkPollFailureCountRef.current = 0;
         setWatermarkProgress((current) => getJobProgress(response, current));
         setWatermarkProgressMessage(response.progress_message || "");
@@ -1181,6 +1217,7 @@ export function useAppController() {
           setAnalysisStage(hasWatermarkArtifact(resolvedContent) ? "watermarked" : "allow");
           setWatermarkRequestPending(false);
           setWatermarkJobId(null);
+          setWatermarkPollingFallbackJobId(null);
           if (!hasWatermarkArtifact(resolvedContent)) {
             setRegisterFlowError({
               message: "워터마크 처리 결과 파일을 확인하지 못했습니다. 잠시 후 다시 시도해주세요.",
@@ -1194,6 +1231,7 @@ export function useAppController() {
           setWatermarkProgress(0);
           setWatermarkRequestPending(false);
           setWatermarkJobId(null);
+          setWatermarkPollingFallbackJobId(null);
           setRegisterFlowError({
             message: response.error_message || "워터마크 삽입에 실패했습니다. 잠시 후 다시 시도해주세요.",
             retryAction: "watermark",
@@ -1202,14 +1240,18 @@ export function useAppController() {
       },
     }).catch((error) => {
       if (controller.signal.aborted) return;
+      setWatermarkPollingFallbackJobId(watermarkJobId);
       appLogger.warn("watermark.job_stream.failed", { jobId: watermarkJobId, error });
     });
 
-    return () => controller.abort();
+    return () => {
+      window.clearTimeout(fallbackTimerId);
+      controller.abort();
+    };
   }, [analysisStage, watermarkJobId]);
 
   useEffect(() => {
-    if (analysisStage !== "watermarking" || !watermarkJobId) return;
+    if (analysisStage !== "watermarking" || !watermarkJobId || watermarkPollingFallbackJobId !== watermarkJobId) return;
 
     let cancelled = false;
 
@@ -1232,6 +1274,7 @@ export function useAppController() {
           setAnalysisStage(hasWatermarkArtifact(resolvedContent) ? "watermarked" : "allow");
           setWatermarkRequestPending(false);
           setWatermarkJobId(null);
+          setWatermarkPollingFallbackJobId(null);
           if (!hasWatermarkArtifact(resolvedContent)) {
             setRegisterFlowError({
               message: "워터마크 처리 결과 파일을 확인하지 못했습니다. 잠시 후 다시 시도해주세요.",
@@ -1246,6 +1289,7 @@ export function useAppController() {
           setWatermarkProgress(0);
           setWatermarkRequestPending(false);
           setWatermarkJobId(null);
+          setWatermarkPollingFallbackJobId(null);
           setRegisterFlowError({
             message: response.error_message || "워터마크 삽입에 실패했습니다. 잠시 후 다시 시도해주세요.",
             retryAction: "watermark",
@@ -1259,6 +1303,7 @@ export function useAppController() {
           setWatermarkProgress(0);
           setWatermarkRequestPending(false);
           setWatermarkJobId(null);
+          setWatermarkPollingFallbackJobId(null);
           setRegisterFlowError({
             message: error instanceof Error ? error.message : "워터마크 상태를 불러오지 못했습니다. 네트워크 상태를 확인한 뒤 다시 시도해주세요.",
             retryAction: "watermark",
@@ -1276,15 +1321,25 @@ export function useAppController() {
       cancelled = true;
       window.clearInterval(intervalId);
     };
-  }, [analysisStage, watermarkJobId]);
+  }, [analysisStage, watermarkJobId, watermarkPollingFallbackJobId]);
 
   useEffect(() => {
     if (!verifyRunning || !verifyJobId) return;
 
     const controller = new AbortController();
+    let receivedStreamEvent = false;
+    const fallbackTimerId = window.setTimeout(() => {
+      if (!receivedStreamEvent) {
+        setVerifyPollingFallbackJobId(verifyJobId);
+      }
+    }, 5000);
+
     void streamAuthenticatedJsonEvents<AnalysisJobStatusResponse>(`/analysis/jobs/${verifyJobId}/stream/`, {
       signal: controller.signal,
       onEvent: (response) => {
+        receivedStreamEvent = true;
+        window.clearTimeout(fallbackTimerId);
+        setVerifyPollingFallbackJobId(null);
         verifyPollFailureCountRef.current = 0;
         setVerifyProgress((current) => getJobProgress(response, current));
         setVerifyProgressMessage(response.progress_message || "");
@@ -1294,25 +1349,31 @@ export function useAppController() {
           setVerifyProgress(100);
           setVerifyRunning(false);
           setVerifyJobId(null);
+          setVerifyPollingFallbackJobId(null);
         }
 
         if (response.status === "failure") {
           setVerifyProgress(0);
           setVerifyRunning(false);
           setVerifyJobId(null);
+          setVerifyPollingFallbackJobId(null);
           setVerifyFlowError(response.error_message || "저작물 검증에 실패했습니다. 잠시 후 다시 시도해주세요.");
         }
       },
     }).catch((error) => {
       if (controller.signal.aborted) return;
+      setVerifyPollingFallbackJobId(verifyJobId);
       appLogger.warn("verify.job_stream.failed", { jobId: verifyJobId, error });
     });
 
-    return () => controller.abort();
+    return () => {
+      window.clearTimeout(fallbackTimerId);
+      controller.abort();
+    };
   }, [verifyRunning, verifyJobId]);
 
   useEffect(() => {
-    if (!verifyRunning || !verifyJobId) return;
+    if (!verifyRunning || !verifyJobId || verifyPollingFallbackJobId !== verifyJobId) return;
 
     let cancelled = false;
 
@@ -1333,6 +1394,7 @@ export function useAppController() {
           setVerifyProgress(100);
           setVerifyRunning(false);
           setVerifyJobId(null);
+          setVerifyPollingFallbackJobId(null);
           return;
         }
 
@@ -1340,6 +1402,7 @@ export function useAppController() {
           setVerifyProgress(0);
           setVerifyRunning(false);
           setVerifyJobId(null);
+          setVerifyPollingFallbackJobId(null);
           setVerifyFlowError(response.error_message || "저작물 검증에 실패했습니다. 잠시 후 다시 시도해주세요.");
         }
       } catch (error) {
@@ -1349,6 +1412,7 @@ export function useAppController() {
           setVerifyProgress(0);
           setVerifyRunning(false);
           setVerifyJobId(null);
+          setVerifyPollingFallbackJobId(null);
           setVerifyFlowError(error instanceof Error ? error.message : "검증 상태를 불러오지 못했습니다. 네트워크 상태를 확인한 뒤 다시 시도해주세요.");
         }
       }
@@ -1363,7 +1427,7 @@ export function useAppController() {
       cancelled = true;
       window.clearInterval(intervalId);
     };
-  }, [verifyRunning, verifyJobId]);
+  }, [verifyRunning, verifyJobId, verifyPollingFallbackJobId]);
 
   useEffect(() => {
     if (analysisStage !== "reviewStarting" || !reviewVoteRequestPending) return;
@@ -1465,6 +1529,10 @@ export function useAppController() {
         if (!cancelled) {
           setRecentActivities([]);
         }
+      } finally {
+        if (!cancelled) {
+          setRecentActivitiesLoading(false);
+        }
       }
     })();
 
@@ -1476,7 +1544,12 @@ export function useAppController() {
   const loadHistoryEntries = useCallback(async (options?: { silent?: boolean }) => {
     if (!hasAuthSession) {
       setHistoryEntries([]);
+      setHistoryLoading(false);
       return;
+    }
+
+    if (!options?.silent) {
+      setHistoryLoading(true);
     }
 
     try {
@@ -1526,26 +1599,41 @@ export function useAppController() {
       if (!options?.silent) {
         setHistoryEntries([]);
       }
+    } finally {
+      if (!options?.silent) {
+        setHistoryLoading(false);
+      }
     }
   }, [hasAuthSession]);
 
   useEffect(() => {
-    if (activeTab !== "history" || !hasAuthSession) return;
+    if (activeTab !== "history" || !hasAuthSession) {
+      const timer = window.setTimeout(() => setHistoryLoading(false), 0);
+      return () => window.clearTimeout(timer);
+    }
 
     let cancelled = false;
-    void (async () => {
-      try {
-        await loadHistoryEntries({ silent: true });
-        if (cancelled) return;
-      } catch {
-        if (!cancelled) {
-          setHistoryEntries([]);
+    const timer = window.setTimeout(() => {
+      setHistoryLoading(true);
+      void (async () => {
+        try {
+          await loadHistoryEntries({ silent: true });
+          if (cancelled) return;
+        } catch {
+          if (!cancelled) {
+            setHistoryEntries([]);
+          }
+        } finally {
+          if (!cancelled) {
+            setHistoryLoading(false);
+          }
         }
-      }
-    })();
+      })();
+    }, 0);
 
     return () => {
       cancelled = true;
+      window.clearTimeout(timer);
     };
   }, [activeTab, hasAuthSession, historyEntryFromUrl, loadHistoryEntries]);
 
@@ -1932,6 +2020,7 @@ export function useAppController() {
     setAnalysisStage("running");
     setAnalysisRequestPending(true);
     setAnalysisJobId(null);
+    setAnalysisPollingFallbackJobId(null);
     setContentResult(null);
     setMintErrorMessage("");
     setRegisterFlowError(null);
@@ -1944,6 +2033,7 @@ export function useAppController() {
         body: formData,
       });
       setAnalysisJobId(response.job_id);
+      setAnalysisPollingFallbackJobId(null);
       setAnalysisProgress((current) => Math.max(current, response.progress ?? 0));
       setAnalysisProgressMessage(response.progress_message || "");
       setContentResult(response.content ?? null);
@@ -1997,6 +2087,7 @@ export function useAppController() {
     setVerifyProgressMessage("검증 작업을 서버에 전송하고 있습니다.");
     setVerifyRunning(true);
     setVerifyJobId(null);
+    setVerifyPollingFallbackJobId(null);
     setVerifyResult(null);
     setVerifyRequestedAt(requestedAt);
     setVerifyFlowError("");
@@ -2009,6 +2100,7 @@ export function useAppController() {
         body: formData,
       });
       setVerifyJobId(response.job_id);
+      setVerifyPollingFallbackJobId(null);
       setVerifyProgress((current) => Math.max(current, response.progress ?? 0));
       setVerifyProgressMessage(response.progress_message || "");
     } catch (error) {
@@ -2039,6 +2131,7 @@ export function useAppController() {
     setWatermarkProgressMessage("워터마크 작업을 서버에 전송하고 있습니다.");
     setWatermarkRequestPending(true);
     setWatermarkJobId(null);
+    setWatermarkPollingFallbackJobId(null);
     setRegisterFlowError(null);
     watermarkPollFailureCountRef.current = 0;
 
@@ -2052,6 +2145,7 @@ export function useAppController() {
         setWatermarkProgress(100);
         setWatermarkRequestPending(false);
         setWatermarkJobId(null);
+        setWatermarkPollingFallbackJobId(null);
         setAnalysisStage(hasWatermarkArtifact(response.content) ? "watermarked" : "allow");
         if (!hasWatermarkArtifact(response.content)) {
           setRegisterFlowError({
@@ -2062,6 +2156,7 @@ export function useAppController() {
         return;
       }
       setWatermarkJobId(response.job_id);
+      setWatermarkPollingFallbackJobId(null);
       setWatermarkProgress((current) => Math.max(current, response.progress ?? 0));
       setWatermarkProgressMessage(response.progress_message || "");
       setContentResult(response.content ?? contentResult);
@@ -2137,6 +2232,7 @@ export function useAppController() {
       window.alert("먼저 워터마크 삽입을 완료해주세요.");
       return;
     }
+    if (mintRequestPending) return;
     const readyUser = await ensureProtectedActionReady({
       phoneMessage: "휴대폰 인증이 필요합니다.",
       walletMessage: "지갑 연결 후 서비스를 이용할 수 있습니다.",
@@ -2165,10 +2261,10 @@ export function useAppController() {
         setMintProgress(0);
         return;
       }
-      await promptWatchMintedAsset(response);
       setMintProgress(100);
       setAnalysisStage("minted");
-      await refreshWalletSummary({ silent: true });
+      void promptWatchMintedAsset(response);
+      void refreshWalletSummary({ silent: true });
     } catch (error) {
       const message = error instanceof Error ? error.message : "NFT 토큰 발행에 실패했습니다.";
       setMintErrorMessage(message);
@@ -2389,9 +2485,11 @@ export function useAppController() {
     setAnalysisProgress(0);
     setAnalysisRequestPending(false);
     setAnalysisJobId(null);
+    setAnalysisPollingFallbackJobId(null);
     setWatermarkProgress(0);
     setWatermarkRequestPending(false);
     setWatermarkJobId(null);
+    setWatermarkPollingFallbackJobId(null);
     setRegisterFlowError(null);
     setMintProgress(0);
     setMintRequestPending(false);
@@ -2549,6 +2647,7 @@ export function useAppController() {
     setAnalysisProgressMessage("");
     setAnalysisRequestPending(false);
     setAnalysisJobId(null);
+    setAnalysisPollingFallbackJobId(null);
     setReviewVoteProgress(0);
     setReviewVoteRequestPending(false);
     setReviewConsentModalOpen(false);
@@ -2560,6 +2659,7 @@ export function useAppController() {
     setWatermarkProgressMessage("");
     setWatermarkRequestPending(false);
     setWatermarkJobId(null);
+    setWatermarkPollingFallbackJobId(null);
     setMintProgress(0);
     setMintRequestPending(false);
     setContentResult(null);
@@ -2572,6 +2672,7 @@ export function useAppController() {
     setVerifyProgressMessage("");
     setVerifyRunning(false);
     setVerifyJobId(null);
+    setVerifyPollingFallbackJobId(null);
     setVerifyResult(null);
     setVerifyRequestedAt(null);
     setVerifyFlowError("");
@@ -2604,6 +2705,7 @@ export function useAppController() {
     home: {
       systemCards,
       recentActivities,
+      recentActivitiesLoading,
       historyVoteSubmitting,
       castHistoryReviewVote,
     },
@@ -2677,6 +2779,7 @@ export function useAppController() {
       filteredHistory,
       historyFilter,
       setHistoryFilter,
+      historyLoading,
       openAllowHistoryFlow,
       castHistoryReviewVote,
       historyVoteSubmitting,
